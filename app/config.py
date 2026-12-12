@@ -32,7 +32,8 @@ EMBEDDING_MODEL = _get("EMBEDDING_MODEL", "BAAI/bge-m3")
 
 # App
 DATABASE_PATH = ROOT / _get("DATABASE_PATH", "data/daily_brief.db")
-STORIES_PER_DIGEST = int(_get("STORIES_PER_DIGEST", "15"))
+MAX_STORIES = 25
+STORIES_PER_DIGEST = min(MAX_STORIES, max(1, int(_get("STORIES_PER_DIGEST", "12"))))
 OFFLINE_MODE = _get("OFFLINE_MODE", "1") == "1"
 
 # Topics collected each day (4-5 topics per proposal)

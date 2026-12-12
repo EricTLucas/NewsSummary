@@ -132,3 +132,35 @@ def test_admin_rotates_model_credentials(admin, monkeypatch, provider):
         response = admin.post(f"/admin/keys/{provider}", data={"api_key": key})
         assert response.status_code == 200 and key not in response.text
         assert getattr(llm, provider + "_client")() == key
+
+
+@pytest.mark.parametrize(("provider", "error_code", "message"), [
+    ("openai", "expired_secret_key", "The OpenAI API key has expired."),
+    ("openai", "invalid_api_key", "OpenAI rejected its API key."),
+    ("anthropic", "authentication_error", "Anthropic rejected its API key."),
+])
+def test_failed_run_key_recovery(admin, monkeypatch, provider, error_code, message):
+    import anthropic
+    import openai
+    from app import llm, pipeline
+
+    admin.post("/preferences", data={"topics": "technology"})
+    sdk = openai if provider == "openai" else anthropic
+    response = httpx.Response(401, request=httpx.Request("POST", "https://example.org"))
+
+    def run_with_key():
+        if getattr(llm, provider + "_client")().api_key != "replacement":
+            raise sdk.AuthenticationError("secret-provider-diagnostic", response=response,
+                                          body={"error": {"code": error_code}})
+
+    news_keys.save_news_key(provider, "old-key")
+    monkeypatch.setattr(pipeline, "run_daily", run_with_key)
+    page = admin.post("/run")
+    assert page.status_code == 503
+    assert message in page.text
+    assert f'action="/admin/keys/{provider}"' in page.text
+    assert "secret-provider-diagnostic" not in page.text
+    assert "old-key" not in page.text
+    saved = admin.post(f"/admin/keys/{provider}", data={"api_key": "replacement"})
+    assert 'action="/run"' in saved.text
+    assert admin.post("/run", follow_redirects=False).status_code == 303

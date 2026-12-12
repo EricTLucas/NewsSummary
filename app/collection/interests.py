@@ -13,6 +13,12 @@ LEAGUE_NAMES = {
     "mlb": "Major League Baseball", "ncaafb": "college football",
 }
 
+# Coarse publisher preferences for political coverage only. Unknown hosts stay neutral.
+SOURCE_GROUPS = {
+    "left": ("cnn.com", "nytimes.com", "nbcnews.com"),
+    "right": ("foxnews.com", "nypost.com", "washingtonexaminer.com"),
+}
+
 
 def league_code(name: str) -> str:
     name = normalized(name)
@@ -26,6 +32,7 @@ class Search:
     keyword: str
     sports: bool = False
     state: str = ""
+    domains: tuple[str, ...] = ()
 
     @property
     def tag(self) -> str:
@@ -70,4 +77,6 @@ def profile_searches(profile: UserProfile) -> list[Search]:
         code = league_code(league)
         searches.append(Search("college football" if code == "ncaafb" else code, True))
     searches.extend(regional_searches(profile.location))
+    if profile.leaning in SOURCE_GROUPS:
+        searches.append(Search("politics", domains=SOURCE_GROUPS[profile.leaning]))
     return [search for search in searches if search.keyword]

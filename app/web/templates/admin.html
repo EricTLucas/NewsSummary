@@ -2,7 +2,13 @@
 {% block content %}
 <h1>Provider API keys</h1>
 <p>Save a key for each news or model provider. To rotate a key, enter its replacement below.</p>
-{% if saved %}<p role="status">Key saved for <strong>{{ saved }}</strong>.</p>{% endif %}
+{% if saved %}
+<p role="status">Key saved for <strong>{{ saved }}</strong>.</p>
+<form method="post" action="/run" data-run>
+  <button class="primary" type="submit">Run daily brief</button>
+  <p class="run-status" role="status"></p>
+</form>
+{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% for provider in providers %}
 <section class="story" aria-labelledby="heading-{{ provider }}">

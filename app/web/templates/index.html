@@ -5,14 +5,14 @@
 <section class="masthead">
   <div>
     {% if when %}
-      <h1 class="date"><span>{{ when.strftime("%A") }}</span>{{ when.strftime("%B") }} {{ when.day }}</h1>
+      <h1 class="date"><span>{{ when.strftime("%A") }}, </span>{{ when.strftime("%B") }} {{ when.day }}</h1>
       <p class="lede">
         {{ digest.items|length }} {{ "story" if digest.items|length == 1 else "stories" }} for you,
         about {{ minutes }} {{ "minute" if minutes == 1 else "minutes" }} to read.
-        {% if offline %}<span class="demo">Demo data: turn off offline mode in .env for real news.</span>{% endif %}
+        {% if offline %}<span class="demo">Demo data</span>{% endif %}
       </p>
     {% else %}
-      <h1 class="date"><span>Good morning</span>No brief yet</h1>
+      <h1 class="date">Good morning</h1>
       <p class="lede">Build your first brief from today's news. It takes about a minute.</p>
     {% endif %}
   </div>
@@ -22,7 +22,35 @@
   </form>
 </section>
 
+{% if run_error %}
+<section class="panel" role="alert">
+  <h2>Couldn’t build your brief</h2>
+  <p>{{ run_error }} An admin can save a replacement below.</p>
+  <form class="prefs" method="post" action="/admin/keys/{{ key_provider }}">
+    <label>New API key for {{ key_provider }}
+      <input type="password" name="api_key" required maxlength="4096"
+             autocomplete="new-password" spellcheck="false">
+    </label>
+    <button type="submit">Save key</button>
+  </form>
+</section>
+{% endif %}
+
 {% if digest %}
+{% set show_weather = digest.weather and (digest.weather.forecast or digest.weather.alerts or digest.weather.forecast_unavailable) %}
+{% if show_weather or digest.audio_path %}
+<div class="brief-overview">
+  {% if show_weather %}
+    {% include "weather.html" %}
+  {% endif %}
+  {% if digest.audio_path %}
+  <section class="panel brief-audio">
+    <h2>Listen to your brief</h2>
+    <audio controls aria-label="Daily brief" preload="metadata" src="/{{ digest.audio_path }}"></audio>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
 <div class="layout">
   <div class="stories">
     {% if not digest.items %}
@@ -32,15 +60,23 @@
     {% for name, group in sections %}
     <section class="section" aria-labelledby="sec-{{ loop.index }}">
       <h2 class="section-title" id="sec-{{ loop.index }}">{{ name }}</h2>
+      <div class="story-grid">
       {% for item in group %}
       {% set vote = votes.get(item.story_id, 0) %}
-      <article class="story{% if loop.first and loop.index0 == 0 and name == sections[0][0] %} lead{% endif %}">
+      <article class="story">
         {% set why = item|why %}
         {% if why %}<p class="why">{{ why }}</p>{% endif %}
-        <h3>{{ item.headline }}</h3>
+        <h3>{{ item.headline|clean_headline }}</h3>
+        {% if item.summary.text %}
         <p class="summary">{{ item.summary.text|cite_links(item.summary.citations) }}</p>
+        {% elif item.summary.citations %}
+          {% set source = item.summary.citations[0] %}
+          {% set publisher = source.url|publisher_host %}
+          {% if publisher %}<a class="publisher" href="{{ source.url }}" target="_blank" rel="noopener">{{ publisher }} ↗</a>{% endif %}
+        {% endif %}
 
         <div class="story-foot">
+          {% if item.summary.text %}
           <span class="checked" title="A second AI model from a different provider checked every claim against the sources">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             Checked against {{ item.source_count or item.summary.citations|length }}
@@ -55,6 +91,7 @@
               {% endfor %}
             </ol>
           </details>
+          {% endif %}
 
           <form method="post" action="/feedback" class="vote" data-vote>
             <input type="hidden" name="story_id" value="{{ item.story_id }}">
@@ -70,25 +107,41 @@
         </div>
       </article>
       {% endfor %}
+      </div>
     </section>
     {% endfor %}
   </div>
 
-  {% if digest.audio_path or digest.game_recaps or digest.highlights or digest.standings %}
+  {% if digest.games or digest.game_recaps or digest.highlights or digest.standings %}
   <aside class="rail">
-    {% if digest.audio_path %}
-    <section class="panel">
-      <h2>Listen</h2>
-      <audio controls preload="none" src="/{{ digest.audio_path }}"></audio>
-    </section>
-    {% endif %}
-
-    {% if digest.game_recaps %}
-    <section class="panel">
-      <h2>Last night's scores</h2>
+    {% if digest.games or digest.game_recaps %}
+    <section class="panel scoreboard">
+      <h2>Yesterday’s scores</h2>
+      {% if digest.games %}
+      {% for league, games in digest.games|groupby("league") %}
+      <h3>{{ "College football" if league|lower == "ncaafb" else league|upper }}</h3>
+      <ul class="matchups">
+        {% for game in games %}
+        {% set final = game.status|lower == "final" %}
+        <li>
+          <div class="teams">
+            {% for team, score, opponent in [(game.away, game.away_score, game.home_score), (game.home, game.home_score, game.away_score)] %}
+            {% set won = final and score is not none and opponent is not none and score > opponent %}
+            <div class="team{% if won %} winner{% endif %}">
+              <span>{{ team }}</span><span class="points">{{ score if score is not none else "–" }}</span>
+            </div>
+            {% endfor %}
+          </div>
+          <span class="game-status">{{ game.status|capitalize }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endfor %}
+      {% else %}
       <ul class="scores">
         {% for r in digest.game_recaps %}<li>{{ r }}</li>{% endfor %}
       </ul>
+      {% endif %}
     </section>
     {% endif %}
 
@@ -114,5 +167,11 @@
   </aside>
   {% endif %}
 </div>
+{% if digest.weather and digest.weather.forecast %}
+<footer class="weather-credit">
+  Weather by <a href="https://open-meteo.com/">Open-Meteo</a> ·
+  Locations by <a href="https://www.geonames.org/">GeoNames</a>
+</footer>
+{% endif %}
 {% endif %}
 {% endblock %}
