@@ -1,79 +1,114 @@
 {% extends "base.html" %}
-{% block title %}Preferences – Daily Brief{% endblock %}
+{% block title %}Preferences - Daily Brief{% endblock %}
+
+{% macro bubbles(field, title, options, selected, example) %}
+<div class="field">
+  <span class="label" id="{{ field }}-label">{{ title }}</span>
+  <div class="bubbles" role="group" aria-labelledby="{{ field }}-label">
+    {% for value, label in options.items() %}
+    <label class="bubble">
+      <input type="checkbox" name="{{ field }}" value="{{ value }}" {% if value in selected %}checked{% endif %}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  <input name="{{ field }}" aria-label="Other {{ field }}, separated by commas"
+         placeholder="{{ example }}" value="{{ selected.items()|rejectattr('0', 'in', options)|map(attribute='1')|join(', ') }}">
+</div>
+{% endmacro %}
+
+{% macro slider(field, title, value, minimum, maximum, step, unit="") %}
+<div class="field slider">
+  <div class="slider-head">
+    <label class="label" for="{{ field }}">{{ title }}</label>
+    <output for="{{ field }}">{{ value }}{{ unit }}</output>
+  </div>
+  <input type="range" id="{{ field }}" name="{{ field }}" min="{{ minimum }}" max="{{ maximum }}"
+         step="{{ step }}" value="{{ value }}" data-unit="{{ unit }}">
+  <div class="slider-ends" aria-hidden="true"><span>{{ minimum }}{{ unit }}</span><span>{{ maximum }}{{ unit }}</span></div>
+</div>
+{% endmacro %}
+
 {% block content %}
-<section class="page-head">
+<div class="settings-wrap">
+<section class="page-head settings-head">
   <h1>Your brief</h1>
-  <p class="lede">Tell us what to follow. Your next refresh uses these, and your likes and dislikes keep tuning it.</p>
+  <span data-step-count aria-live="polite"></span>
 </section>
 
-<form method="post" action="/preferences" class="settings">
-  <fieldset>
-    <legend>What you follow</legend>
+<form method="post" action="/preferences" class="settings" data-steps>
+    <div class="step-track" hidden aria-hidden="true"></div>
+    <section class="panel">
+      <h2>What you follow</h2>
+      <label class="field">
+        <span class="label">Where you live</span>
+        <input name="location" placeholder="Iowa City, IA" autocomplete="address-level2"
+               value="{{ profile.location if profile else '' }}">
+      </label>
+      <label class="toggle">
+        <input type="checkbox" name="weather" value="true" {% if not profile or profile.weather %}checked{% endif %}>
+        <span class="track" aria-hidden="true"></span>
+        <span>Include weather in my brief and narration</span>
+      </label>
+      {{ bubbles("topics", "Topics", topic_options, topics, "Other topics, separated by commas") }}
+    </section>
 
-    <label class="field">
-      <span class="label">Where you live</span>
-      <input name="location" placeholder="Iowa City, IA" autocomplete="address-level2"
-             value="{{ profile.location if profile else '' }}">
-      <span class="hint">A US state, or a city and state, for local and state news.</span>
-    </label>
+    <section class="panel">
+      <h2>Sports</h2>
+      <label class="field">
+        <span class="label">Teams</span>
+        <input name="teams" placeholder="Iowa Hawkeyes, Chicago Cubs"
+               value="{{ profile.teams|join(', ') if profile else '' }}">
+      </label>
+      {{ bubbles("leagues", "Leagues", league_options, leagues, "Other leagues, separated by commas") }}
+      <span class="hint">Scores are available for the NFL, NBA, MLB and college football.</span>
+    </section>
+    <section class="panel">
+      <h2>How you read</h2>
+      {{ slider("story_limit", "Stories per brief", profile.story_limit if profile and profile.story_limit else default_limit, 1, max_limit, 1) }}
 
-    <label class="field">
-      <span class="label">Topics</span>
-      <input name="topics" placeholder="technology, business, local politics"
-             value="{{ profile.topics|join(', ') if profile else '' }}">
-      <span class="hint">Separate with commas.</span>
-    </label>
-
-    <label class="field">
-      <span class="label">Teams</span>
-      <input name="teams" placeholder="Iowa Hawkeyes, Chicago Cubs"
-             value="{{ profile.teams|join(', ') if profile else '' }}">
-      <span class="hint">Full team names work best.</span>
-    </label>
-
-    <label class="field">
-      <span class="label">Leagues</span>
-      <input name="leagues" placeholder="NFL, MLB, college football"
-             value="{{ profile.leagues|join(', ') if profile else '' }}">
-      <span class="hint">NFL, NBA, MLB or college football.</span>
-    </label>
-  </fieldset>
-
-  <fieldset>
-    <legend>How you read</legend>
-
-    <div class="field">
-      <span class="label" id="depth-label">Summary length</span>
-      <div class="choices" role="radiogroup" aria-labelledby="depth-label">
-        {% set current = profile.depth.value if profile else "standard" %}
-        {% for value, name, desc in [("brief", "Quick", "1–2 sentences"), ("standard", "Standard", "A short paragraph"), ("deep", "In depth", "A few paragraphs")] %}
-        <label class="choice">
-          <input type="radio" name="depth" value="{{ value }}" {% if current == value %}checked{% endif %}>
-          <span class="choice-name">{{ name }}</span>
-          <span class="choice-desc">{{ desc }}</span>
-        </label>
-        {% endfor %}
+      <div class="field">
+        <span class="label" id="depth-label">Summary length</span>
+        <div class="choices" role="radiogroup" aria-labelledby="depth-label">
+          {% set current = profile.depth.value if profile else "standard" %}
+          {% for value, name, desc in [("brief", "Quick", "1–2 sentences"), ("standard", "Standard", "A short paragraph"), ("deep", "In depth", "A few paragraphs")] %}
+          <label class="choice">
+            <input type="radio" name="depth" value="{{ value }}" {% if current == value %}checked{% endif %}>
+            <span class="choice-name">{{ name }}</span>
+            <span class="choice-desc">{{ desc }}</span>
+          </label>
+          {% endfor %}
+        </div>
       </div>
+
+      <div class="field">
+        <span class="label" id="mix-label">Source mix</span>
+        <div class="choices source-mix" role="radiogroup" aria-labelledby="mix-label">
+          {% set mix = profile.leaning if profile and profile.leaning in ("left", "right") else "balanced" %}
+          {% for value, label in [("left", "Lean left"), ("balanced", "Balanced"), ("right", "Lean right")] %}
+          <label class="choice">
+            <input type="radio" name="leaning" value="{{ value }}" {% if mix == value %}checked{% endif %}>
+            <span class="choice-name">{{ label }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <span class="hint">Applies to political coverage. Balanced gives no preference to either side.</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>How you listen</h2>
+      <label class="toggle">
+        <input type="checkbox" name="audio" value="true" {% if not profile or profile.audio %}checked{% endif %}>
+        <span class="track" aria-hidden="true"></span>
+        <span>Make an audio version I can listen to</span>
+      </label>
+      {{ slider("tts_speed", "Narration speed", profile.tts_speed if profile else 1.0, 0.75, 2.0, 0.05, "×") }}
+    </section>
+    <div class="actions">
+      <button type="button" class="quiet" data-back hidden>Back</button>
+      <button class="primary" type="submit">Save preferences</button>
     </div>
-
-    <label class="field">
-      <span class="label">Source mix</span>
-      <select name="leaning">
-        {% for l, name in [("balanced", "Balanced"), ("left", "Lean left"), ("right", "Lean right")] %}
-          <option value="{{ l }}" {% if profile and profile.leaning == l %}selected{% endif %}>{{ name }}</option>
-        {% endfor %}
-      </select>
-    </label>
-
-    <label class="toggle">
-      <input type="checkbox" name="audio" value="true" {% if profile and profile.audio %}checked{% endif %}>
-      <span class="track" aria-hidden="true"></span>
-      <span>Make an audio version I can listen to</span>
-    </label>
-  </fieldset>
-
-  <div class="actions">
-    <button class="primary" type="submit">Save preferences</button>
-  </div>
 </form>
+</div>
 {% endblock %}

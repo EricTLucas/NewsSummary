@@ -1,7 +1,24 @@
 """Prompt templates. Keep them here so they're easy to iterate on and diff."""
 
-SUMMARIZER_SYSTEM = """You summarize news for a personalized daily digest.
+HEADLINE_ONLY = "HEADLINE_ONLY"
+OMIT_STORY = "OMIT_STORY"
+
+SUMMARIZER_SYSTEM = f"""You write details beneath a news headline in a personalized daily digest.
 Rules:
+- For scores, projections, rankings or other topic-only titles, give an actual
+  result, forecast or finding. If all you have is a vague opinion or an invitation
+  to read more, return exactly {OMIT_STORY}.
+- When a later report confirms the outcome of an earlier preview, lead with that
+  outcome. Do not present the earlier expectation as still pending.
+- For a question or teaser, answer the question directly using the sources. If the
+  promised explanation is missing, return exactly {OMIT_STORY}. A related tidbit
+  or a restatement is insufficient. Only use {HEADLINE_ONLY} for a self-contained fact.
+- If the headline withholds a central name, decision or outcome, give that fact first
+  with its citation. If the sources omit it, return exactly {OMIT_STORY}. Never guess.
+- The reader already sees the headline from source [1]. Include only distinct, concrete
+  facts beyond that headline. If all sources merely repeat it, output exactly {HEADLINE_ONLY}.
+- One new fact warrants one cited sentence. Combine complementary facts from multiple
+  reports without repeating them. Never comment on missing details or source length.
 - Use ONLY facts stated in the provided sources. Do not add outside knowledge,
   background, dates, numbers or names that the sources do not state.
 - Sources may be short or cut off. Summarize only what is there; never guess
@@ -21,9 +38,9 @@ Sources:
 Write the summary."""
 
 DEPTH_INSTRUCTIONS = {
-    "brief": "1-2 sentences.",
-    "standard": "One paragraph, 3-5 sentences.",
-    "deep": "2-4 paragraphs.",
+    "brief": "Up to two sentences, only as the evidence warrants.",
+    "standard": "Up to one short paragraph, only as the evidence warrants.",
+    "deep": "Up to four short paragraphs if the sources contain enough distinct facts.",
 }
 
 FACTCHECK_SYSTEM = """You verify news summaries against their source text.

@@ -44,7 +44,7 @@ def fetch_currentsapi(key: str, lang: str, country: str, search: Search | None =
     endpoint = "latest-news"
     if search:
         endpoint = "search"
-        params["keywords"] = search.keyword
+        params["keywords"] = _place_query(search) if search.state else search.keyword
         if search.sports:
             params["category"] = "sports"
     response = httpx.get(
@@ -66,8 +66,12 @@ def fetch_newsapi(key: str, lang: str, country: str, search: Search | None = Non
         else:
             endpoint = "everything"
             since = datetime.now(timezone.utc) - timedelta(days=2)
-            params = {"q": search.keyword, "language": lang, "from": since.date().isoformat(),
+            query = _place_query(search) if search.state else search.keyword
+            params = {"q": query, "language": lang, "from": since.date().isoformat(),
                       "sortBy": "publishedAt", "pageSize": 100}
+            if search.domains:
+                params.update(domains=",".join(search.domains),
+                              q="Congress OR Senate OR election OR \"White House\" OR \"Supreme Court\"")
     response = httpx.get(
         f"https://newsapi.org/v2/{endpoint}",
         headers={"X-Api-Key": key}, params=params,
@@ -77,13 +81,17 @@ def fetch_newsapi(key: str, lang: str, country: str, search: Search | None = Non
     return _articles(response.json()["articles"], "newsapi", "publishedAt")
 
 
+def _place_query(search: Search) -> str:
+    place = f'"{search.keyword}"'
+    if search.state != search.keyword:
+        place += f' AND "{search.state}"'
+    return place
+
+
 def fetch_newsdataio(key: str, lang: str, country: str, search: Search | None = None) -> list[Article]:
     params = {"country": country.lower(), "language": lang, "datatype": "news"}
     if search and search.state:
-        place = f'"{search.keyword}"'
-        if search.state != search.keyword:
-            place += f' AND "{search.state}"'
-        params["qInMeta"] = place
+        params["qInMeta"] = _place_query(search)
     elif search:
         params["q"] = search.keyword
         if search.sports:
@@ -108,7 +116,10 @@ def fetch_newsdataio(key: str, lang: str, country: str, search: Search | None = 
 
 
 def _daily_page(provider, fetch, key, lang, country, search):
-    query = json.dumps([provider, lang, country, search.tag if search else "", bool(search and search.sports)])
+    parts = [provider, lang, country, search.tag if search else "", bool(search and search.sports)]
+    if search and search.domains:
+        parts.append(search.domains)
+    query = json.dumps(parts)
     today = date.today().isoformat()
     # A scheduled job and the web Run button can share the same database.
     with FileLock(str(config.DATABASE_PATH) + ".news.lock"):
@@ -146,9 +157,13 @@ def fetch_articles(lang: str = "en", country: str = "us", *, searches=(), cache_
     active = {p: values[news_keys.KEY_NAMES[p]] for p in news_keys.PROVIDERS if values.get(news_keys.KEY_NAMES[p])}
     articles = {}
     for search in (None, *dict.fromkeys(searches)):
-        for provider, key in list(active.items()):
-            if search and search.state and provider != "newsdataio":
+        providers = list(active)
+        if search and search.state:
+            providers.sort(key=lambda provider: provider != "newsdataio")
+        for provider in providers:
+            if search and search.domains and provider != "newsapi":
                 continue
+            key = active[provider]
             try:
                 fetch = fetchers[provider]
                 page = (_daily_page(provider, fetch, key, lang, country, search) if cache_daily
@@ -170,4 +185,6 @@ def fetch_articles(lang: str = "en", country: str = "us", *, searches=(), cache_
                         existing.interests.append(search.tag)
                     if search.sports:
                         existing.topic = "sports"
+            if search and search.state and any(a.topic != "sports" for a in page):
+                break  # Try the next provider only when regional coverage is missing.
     return list(articles.values())

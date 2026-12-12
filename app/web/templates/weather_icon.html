@@ -1,0 +1,29 @@
+{% macro icon(conditions, daylight=true) %}
+{% set sky = conditions|lower %}
+<svg class="weather-icon" viewBox="0 0 64 64" fill="none" stroke="currentColor"
+     stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if sky in ("clear", "mostly clear", "partly cloudy") %}
+    <g {% if sky != "clear" %}transform="translate(0 -1) scale(.72)"{% endif %}>
+      {% if daylight %}
+      <circle cx="32" cy="32" r="14" fill="var(--sun)" stroke="none"/>
+      <path stroke="var(--sun)" stroke-width="4" d="M32 5v6m0 42v6M5 32h6m42 0h6M13 13l4 4m30 30 4 4M13 51l4-4m30-30 4-4"/>
+      {% else %}
+      <path fill="var(--sun)" stroke="none" d="M39 7a25 25 0 1 0 17 36A23 23 0 0 1 39 7Z"/>
+      {% endif %}
+    </g>
+  {% endif %}
+  {% if sky != "clear" %}
+    <path fill="var(--weather-cloud)" d="M16 42a10 10 0 0 1 1-20 16 16 0 0 1 31 3 9 9 0 1 1 1 17Z"
+          {% if sky in ("mostly clear", "partly cloudy", "overcast") %}transform="translate(0 8)"{% endif %}/>
+    {% if "thunder" in sky %}
+    <path fill="var(--sun)" stroke="none" d="M32 32h11L33 45h8L22 63l6-14h-7Z"/>
+    {% elif "fog" in sky %}
+    <path d="M10 50h36m-26 7h33"/>
+    {% elif "snow" in sky %}
+    <path d="M32 45v16m-7-12 14 8m-14 0 14-8M15 51v2m34-2v2"/>
+    {% elif "rain" in sky or "showers" in sky or "drizzle" in sky %}
+    <path stroke="var(--weather-water)" stroke-width="4" d="M20 49l-3 6m16-6-5 11m18-11-3 6"/>
+    {% endif %}
+  {% endif %}
+</svg>
+{% endmacro %}

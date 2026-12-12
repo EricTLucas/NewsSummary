@@ -1,0 +1,48 @@
+{% from "weather_icon.html" import icon %}
+{% set weather = digest.weather %}
+{% set forecast = weather.forecast %}
+<section class="panel weather" aria-label="Weather">
+  {% if forecast %}
+  <div class="weather-grid">
+    <div class="weather-now">
+      {% set today = forecast.days[0] %}
+      <h2>Today in {{ forecast.city }}, {{ weather.state }}</h2>
+      <div class="weather-reading">
+        {{ icon(forecast.conditions, forecast.is_day) }}
+        <strong>{{ forecast.temperature }}°F</strong>
+        <div>{{ forecast.conditions }} now<span>Feels like {{ forecast.feels_like }}°</span></div>
+        <div class="today-range">High {{ today.high }}° · Low {{ today.low }}°
+          <span>{{ today.conditions }}{% if today.precipitation is not none %} · {{ today.precipitation }}% precip.{% endif %}</span>
+        </div>
+      </div>
+      {% if forecast.comparison %}
+      <p class="weather-trend" title="Based on daily highs and peak wind speeds">{{ forecast.comparison }}</p>
+      {% endif %}
+      <div class="weather-details">Wind {{ forecast.direction }} {{ forecast.wind }} mph · {{ forecast.humidity }}% humidity</div>
+    </div>
+    {% for day in forecast.days[1:] %}
+    <div class="weather-day">
+      <b>{{ "Tomorrow" if loop.first else day.day.strftime("%A") }}</b>
+      {{ icon(day.conditions) }}
+      <div class="weather-range" aria-label="High {{ day.high }}, low {{ day.low }}">{{ day.high }}° <span>/ {{ day.low }}°</span></div>
+      <div>{{ day.conditions }}</div>
+      {% if day.precipitation is not none %}<div class="weather-chance">{{ day.precipitation }}% precip.</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <h2>Weather in {{ weather.state }}</h2>
+  {% if weather.forecast_unavailable %}City forecast unavailable for this brief.{% endif %}
+  {% endif %}
+  {% if weather.alerts or weather.alerts is none %}
+  <div class="weather-alerts{% if weather.alerts %} has-alerts{% endif %}">
+    {% if weather.alerts %}
+      <strong>Alerts for parts of {{ weather.state }} at the time of this brief</strong>
+      <div>{{ weather.alerts|join(" · ") }}</div>
+    {% else %}
+      State alerts unavailable for this brief.
+    {% endif %}
+    <a href="https://www.weather.gov/">Check current NWS alerts</a>
+  </div>
+  {% endif %}
+</section>

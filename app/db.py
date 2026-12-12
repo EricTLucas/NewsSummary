@@ -97,3 +97,27 @@ def connect():
 def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+
+
+def reset_db(*, keep_preferences: bool = False) -> None:
+    """Clear Daily Brief data, optionally retaining user profiles."""
+    with connect() as conn:
+        conn.executescript(SCHEMA)
+        conn.execute("BEGIN IMMEDIATE")
+        for table in ("digests", "feedback", "review_queue", "summaries", "story_articles",
+                      "stories", "articles", "daily_news_pages"):
+            conn.execute(f"DELETE FROM {table}")
+        if not keep_preferences:
+            conn.execute("DELETE FROM users")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Manage the Daily Brief database.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    reset = commands.add_parser("reset", help="Erase all Daily Brief data.")
+    reset.add_argument("--keep-preferences", action="store_true", help="Keep saved user profiles.")
+    args = parser.parse_args()
+    reset_db(keep_preferences=args.keep_preferences)
+    print(f"Reset {config.DATABASE_PATH}")

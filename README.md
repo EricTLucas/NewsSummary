@@ -54,8 +54,27 @@ python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python scripts/init_db.py          # creates data/daily_brief.db
-uvicorn app.web.main:app --reload  # http://127.0.0.1:8000
+python -m scripts.run_web          # http://127.0.0.1:8000
 ```
+
+The development server watches only `app/` so installing dependencies in
+`.venv` won't trigger a reload. The equivalent Uvicorn command is
+`uvicorn app.web.main:app --reload --reload-dir app`.
+
+### Weather
+
+Weather is enabled by default and can be turned off in Preferences. Use a US city
+and state (e.g. `Iowa City, IA`) for current conditions, a three-day forecast
+and state alerts. A state alone gets alerts only. Refresh the brief to update
+the snapshot and narration. Weather does not count toward the story limit.
+
+In online mode the city and state are sent to [Open-Meteo](https://open-meteo.com/)
+for geocoding and forecasts. Successful coordinates are cached in memory.
+The free endpoint is for noncommercial use. Forecasts use local time, Fahrenheit
+and mph, rounded for display. State alerts come from the
+[National Weather Service](https://www.weather.gov/), grouped by event type.
+Alerts can apply elsewhere in the state. Check NWS for current affected areas.
+Neither service needs an API key. Offline mode skips both.
 
 ### News API administration
 
@@ -100,6 +119,11 @@ Run the daily pipeline once by hand:
 ```bash
 python scripts/run_daily.py
 ```
+
+To clear articles, cached provider results, briefs, and feedback while keeping your
+preferences, run `python -m app.db reset --keep-preferences` from the project root.
+For a full reset including user profiles, run `python -m app.db reset`. Run either
+command between digest runs. API keys are stored separately in `.env`.
 
 Run tests:
 

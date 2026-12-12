@@ -11,8 +11,12 @@ _CITE = re.compile(r"\[(\d+)\]")
 
 
 def source_text(a: Article) -> str:
-    body = clean(a.content) if len(clean(a.content)) > len(clean(a.description)) else clean(a.description)
-    return body[:MAX_SOURCE_CHARS]
+    description, body = clean(a.description), clean(a.content)
+    if description in body:
+        return body[:MAX_SOURCE_CHARS]
+    if body in description:
+        return description[:MAX_SOURCE_CHARS]
+    return f"{description}\n{body}"[:MAX_SOURCE_CHARS]
 
 
 def format_sources(articles: list[Article]) -> str:

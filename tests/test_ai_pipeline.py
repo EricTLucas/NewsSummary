@@ -29,6 +29,77 @@ def test_cluster_groups_same_event_and_separates_others():
     assert "sports" in hawks.tags
 
 
+def test_wire_copies_with_different_headlines_form_one_story():
+    lead = ("The kids at the children's hospital next to Kinnick Stadium in Iowa City "
+            "are going to receive holiday gifts from a Tennessee fan on Saturday.")
+    full = "Tennessee fan will go to Iowa children's hospital bearing gifts before Vols' CFP game"
+    copies = [
+        art(1, full, lead),
+        art(2, "Vols fan hits Iowa hospital bearing gifts", lead),
+        art(3, "Tennessee fans to visit children’s hospital",
+            full + " By AP Sports Writer " + lead.replace("'", "’")),
+        art(4, "Tennessee fan will go to Iowa children’s hospital bearing gifts", "IOWA CITY — " + lead),
+        art(5, full, lead[:110] + "..."),
+        art(6, "Rioux scores 18, UC Irvine knocks off Northern Iowa 89-79"),
+    ]
+    for articles in (copies, list(reversed(copies))):
+        stories = cluster.cluster(articles)
+        assert [sorted(s.article_ids) for s in stories] == [[1, 2, 3, 4, 5], [6]]
+
+
+def test_shared_wire_boilerplate_is_not_a_match():
+    boilerplate = "Get the latest news and local headlines from our reporters around the country every morning."
+    stories = cluster.cluster([
+        art(1, "Iowa hospital opens pediatric wing", boilerplate),
+        art(2, "Iowa lawmakers pass school funding measure", boilerplate),
+    ])
+    assert len(stories) == 2
+
+
+def test_shared_description_does_not_merge_unrelated_local_events():
+    desc = "Local nonprofits collect donations for families over the holiday season."
+    articles = [
+        art(1, "Iowa City holiday store seeks donations", desc, interests=["local:iowa city, iowa"]),
+        art(2, "Craig Young previews Sneaker Ball benefiting Charlotte nonprofits", desc),
+    ]
+    assert len(cluster.cluster(articles)) == 2
+
+
+def test_new_executive_does_not_merge_an_order_with_a_hiring_story(monkeypatch):
+    monkeypatch.setattr(config, "OFFLINE_MODE", False)
+    national = art(1, "Trump seeks adult prosecution of minors for violent crimes in new executive order - NBC News")
+    local = art(2, "Iowa Board of Regents hiring new executive director",
+                "Iowa City officials will announce the hire.", interests=["state:iowa", "local:iowa city, iowa"])
+    assert len(cluster.cluster([national, local])) == 2
+
+    # Even a bad cluster and model label cannot transfer the second article's location.
+    merged = Story(headline=national.title, article_ids=[1, 2], tags=local.interests)
+    genuine = Story(headline=local.title, article_ids=[2], tags=local.interests)
+    label = {"matches": local.interests, "region": "local"}
+    monkeypatch.setattr(tagging, "_llm_labels", lambda records: {0: label, 1: label})
+    tagging.tag([merged, genuine], {1: national, 2: local})
+    assert merged.region == "national" and not set(merged.tags).intersection(local.interests)
+    assert genuine.region == "local" and "state:iowa" in genuine.tags
+
+
+def test_confirmed_vote_leads_preview_but_separate_votes_stay_separate():
+    preview = art(1, "US Senate poised to pass spending bill to avert government shutdown - Reuters")
+    result = art(2, "Senate Passes Shutdown Stopgap Just Hours Before Midnight Deadline [WATCH]",
+                 "The Senate approved a funding bill through March 19.")
+    for pair in ([preview, result], [result, preview]):
+        story, = cluster.cluster(pair)
+        assert story.headline == result.title and story.article_ids == [2, 1]
+    for other in ("House passes spending bill to avert government shutdown",
+                  "Senate passes farm spending bill"):
+        assert len(cluster.cluster([preview, art(3, other)])) == 2
+
+
+def test_team_name_and_league_do_not_make_two_reports_the_same_event():
+    schedule = art(1, "Fox, NFL shuffle schedule to get Kansas City Chiefs telecast to more people")
+    player = art(2, "How Kansas City Chiefs QB Patrick Mahomes became the NFL's toughest to sack")
+    assert len(cluster.cluster([schedule, player])) == 2
+
+
 def test_cluster_keeps_interests_and_general_flag():
     articles = [art(1, "Iowa City council votes on budget", interests=["local:iowa city, iowa"], general=False)]
     story, = cluster.cluster(articles)
